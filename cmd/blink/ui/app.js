@@ -130,15 +130,29 @@ function renderTraffic(s){
 }
 function render(s){state=s;const selectedProfile=s.profiles.find(p=>p.selected);const selectionKey=selectedProfile?`${selectedProfile.index}:${selectedProfile.kind}:${selectedProfile.name}`:null;if(activeMode===null||selectedProfile&&lastSelected!==selectionKey){activeMode=profileMode(selectedProfile)}lastSelected=selectionKey;if(selectedProfile)rememberedProfiles[profileMode(selectedProfile)]=selectedProfile.index;const connected=s.phase==='connected',busy=['connecting','disconnecting'].includes(s.phase),active=connected||s.phase==='captcha'||s.phase==='connecting';$('#version').textContent=`BLINK ${s.version}`;$('#about-version').textContent=`Blink ${s.version}`;$('#architecture').textContent=s.arch==='386'?'32-bit · x86':'64-bit · x64';$('#profile-count').textContent=s.profiles.length;const top=$('.top-status');top.classList.toggle('connected',connected);$('#top-status').textContent=connected?'Соединение активно':busy?'Подключение…':s.phase==='captcha'?'Ожидает проверки':'Не подключено';const orbit=$('#power-button');orbit.classList.toggle('connected',connected);orbit.classList.toggle('busy',busy);orbit.disabled=s.phase==='disconnecting'||s.busy&&!active;orbit.setAttribute('aria-label',active?'Отключить':'Подключить');const pill=$('#connection-pill');pill.classList.toggle('active',connected);pill.replaceChildren();pill.append(document.createElement('span'),document.createTextNode(connected?'Соединение активно':busy?'Соединяем…':s.phase==='captcha'?'Проверка':'Ожидает подключения'));$('#connection-title').textContent=connected?'Можно просто быть онлайн':busy?'Уже почти на месте':s.phase==='captcha'?'Один небольшой шаг':'Ваш момент тишины';$('#connection-subtitle').textContent=connected?'Хорошее соединение — когда его не замечаешь.':busy?'Готовим ваш маршрут. Это займёт немного времени.':s.phase==='captcha'?'Нужна ручная проверка.':'Подключитесь, чтобы открыть больше.';$('#connect-button span:last-child').textContent=active?'Отключиться':modeProfiles().length?'Подключиться':'Добавить профиль';$('#connect-button').disabled=s.phase==='disconnecting'||s.busy&&!active;$('#message').textContent=productText(s.message);const p=modeProfiles().find(p=>p.selected);$('#selected-name').textContent=p?displayName(p.name):(activeMode==='turn'?'Выберите TURN-профиль':'Выберите VPN-профиль');$('#selected-kind').textContent=p?`${kinds[p.kind]||p.kind}${(p.expiresAt??s.expiresAt)?' · до '+new Date((p.expiresAt??s.expiresAt)*1000).toLocaleDateString('ru-RU'):''}`:'Всё нужное для первого подключения.';setAvatar($('#server-avatar'),p);$('#rx').innerHTML=formatBytes(s.stats?.rx);$('#tx').innerHTML=formatBytes(s.stats?.tx);$('#refresh-button').disabled=!s.hasSubscription||s.busy||active;$('#recover-button').disabled=s.busy||active;$('#add-profile').disabled=s.busy||active;document.querySelectorAll('[data-probe]').forEach(e=>e.disabled=!connected||s.busy);renderTraffic(s);renderPicker();renderProfiles();renderSubscriptions();renderConnectionProgress();if($('#profile-picker').open)renderServerPicker();setSettings(s);renderDiagnostic(s.diagnostic);renderCaptcha(s.captcha)}
 function renderSubscriptions(){
- const list=$('#subscription-list');list.replaceChildren();const sources=state.sources||[];
+ const list=$('#subscription-list');
+ const expanded=new Set(Array.from(list.querySelectorAll('details[open]'), element=>element.dataset.source));
+ list.replaceChildren();const sources=state.sources||[];
  for(const source of sources){
   const card=document.createElement('article');card.className='subscription-card';
   const icon=document.createElement('span');icon.className='tile-icon';icon.innerHTML=svg(source.kind==='turn'?'route':'shield');
-  const copy=document.createElement('div');copy.className='subscription-copy';const title=document.createElement('strong');title.textContent=`${source.kind==='turn'?'TURN':'Обычный VPN'} · ${productText(source.name)}`;
+  const copy=document.createElement('div');copy.className='subscription-copy';const title=document.createElement('strong');title.textContent=`${source.kind==='telegram'?'Telegram':source.kind==='turn'?'TURN':'Обычный VPN'} · ${productText(source.name)}`;
   const count=document.createElement('small');count.textContent=`Серверов: ${source.count}${source.expiresAt?' · до '+new Date(source.expiresAt*1000).toLocaleDateString('ru-RU'):''}`;copy.append(title,count);
   const refresh=document.createElement('button');refresh.className='icon-button';refresh.innerHTML=svg('refresh');refresh.setAttribute('aria-label',`Обновить ${source.kind==='turn'?'TURN':'VPN'} ${productText(source.name)}`);refresh.disabled=!source.refreshable||state.busy||state.phase!=='disconnected';refresh.onclick=()=>call('RefreshSource',source.id);
   const remove=document.createElement('button');remove.className='icon-button';remove.innerHTML=svg('trash');remove.setAttribute('aria-label',`Удалить источник ${productText(source.name)}`);remove.disabled=state.busy||state.phase!=='disconnected';remove.onclick=async()=>{if(confirm('Удалить эту подписку и только её серверы?'))await call('DeleteSource',source.id)};
   card.append(icon,copy,refresh,remove);list.append(card);
+  if(source.telegramCount){
+   const proxies=document.createElement('details');proxies.className='subscription-card';
+   proxies.dataset.source=source.id;proxies.open=expanded.has(source.id);
+   const summary=document.createElement('summary');summary.textContent='Telegram-прокси';proxies.append(summary);
+   for(let i=0;i<source.telegramCount;i++){
+    const button=document.createElement('button');button.type='button';
+    button.textContent=source.telegramCount===1?'Скопировать ссылку':`Скопировать прокси ${i+1}`;
+    button.onclick=async()=>{if(await call('CopyTelegramProxy',source.id,i))toast('Ссылка Telegram-прокси скопирована')};
+    proxies.append(button);
+   }
+   list.append(proxies);
+  }
  }
  if(!sources.length){const hint=document.createElement('p');hint.className='field-help';hint.textContent='Добавьте обе подписки: обычный VPN и TURN. Они будут храниться рядом, без замены друг друга.';list.append(hint)}
 }

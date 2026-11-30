@@ -37,12 +37,13 @@ var assets embed.FS
 const version = "0.3.0-preview.4"
 
 type SourceView struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Kind        string `json:"kind"`
-	Count       int    `json:"count"`
-	Refreshable bool   `json:"refreshable"`
-	ExpiresAt   int64  `json:"expiresAt,omitempty"`
+	TelegramCount int    `json:"telegramCount,omitempty"`
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	Kind          string `json:"kind"`
+	Count         int    `json:"count"`
+	Refreshable   bool   `json:"refreshable"`
+	ExpiresAt     int64  `json:"expiresAt,omitempty"`
 }
 type ProfileView struct {
 	SourceID  string `json:"sourceId"`
@@ -137,7 +138,11 @@ func (a *Application) Snapshot() View {
 				count++
 			}
 		}
-		v.Sources = append(v.Sources, SourceView{ID: source.ID, Name: source.Name, Kind: source.Kind, Count: count, Refreshable: source.URL != "", ExpiresAt: source.ExpiresAt})
+		telegramCount := 0
+		if source.ExpiresAt == 0 || source.ExpiresAt > time.Now().Unix() {
+			telegramCount = len(source.TelegramProxies)
+		}
+		v.Sources = append(v.Sources, SourceView{ID: source.ID, Name: source.Name, Kind: source.Kind, Count: count, Refreshable: source.URL != "", ExpiresAt: source.ExpiresAt, TelegramCount: telegramCount})
 	}
 	return v
 }
@@ -191,7 +196,7 @@ func (a *Application) Import(source string) error {
 	a.cancel = cancel
 	a.mu.Unlock()
 	defer cancel()
-	raw, link := strings.TrimSpace(source), ""
+	raw, link := mobile.SubscriptionPaste(source), ""
 	var err error
 	if strings.HasPrefix(raw, "https://") {
 		link = raw
@@ -473,7 +478,11 @@ func (a *Application) failConnection(t *platform.Tunnel, code, message string) {
 func (a *Application) monitor(ctx context.Context, t *platform.Tunnel, p client.Profile, attempt uint64) {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
-	deadline := time.Now().Add(90 * time.Second)
+	timeout := 90 * time.Second
+	if p.Kind == "cascade" {
+		timeout = 140 * time.Second
+	}
+	deadline := time.Now().Add(timeout)
 	configured := false
 	recovering := false
 	for {
@@ -490,7 +499,7 @@ func (a *Application) monitor(ctx context.Context, t *platform.Tunnel, p client.
 		status := t.Engine.Status()
 		ready := status == "ready" || status == "running"
 		if configured && !ready && !recovering {
-			deadline = time.Now().Add(90 * time.Second)
+			deadline = time.Now().Add(timeout)
 			recovering = true
 			a.reportStage(attempt, "transport")
 		}
@@ -573,6 +582,21 @@ func (a *Application) CopyConnectionReport() error {
 	ctx := a.ctx
 	a.mu.Unlock()
 	return runtime.ClipboardSetText(ctx, report)
+}
+
+func (a *Application) CopyTelegramProxy(sourceID string, index int) error {
+	a.mu.Lock()
+	source, ok := a.state.Source(sourceID)
+	ctx := a.ctx
+	a.mu.Unlock()
+	if !ok || (source.ExpiresAt > 0 && source.ExpiresAt <= time.Now().Unix()) || index < 0 || index >= len(source.TelegramProxies) {
+		return errors.New("Прокси недоступен. Обновите подписку.")
+	}
+	link, err := mobile.NormalizeTelegramProxy(source.TelegramProxies[index])
+	if err != nil {
+		return errors.New("Неверная ссылка Telegram-прокси")
+	}
+	return runtime.ClipboardSetText(ctx, link)
 }
 
 // Open only our local log directory, never an imported path or external URL.

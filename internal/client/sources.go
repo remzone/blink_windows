@@ -11,13 +11,14 @@ import (
 )
 
 type Source struct {
-	ID        string `json:"id"`
-	URL       string `json:"url,omitempty"`
-	Name      string `json:"name"`
-	Kind      string `json:"kind"`
-	Revision  int64  `json:"revision,omitempty"`
-	ExpiresAt int64  `json:"expiresAt,omitempty"`
-	UpdatedAt int64  `json:"updatedAt,omitempty"`
+	TelegramProxies []string `json:"telegramProxies,omitempty"`
+	ID              string   `json:"id"`
+	URL             string   `json:"url,omitempty"`
+	Name            string   `json:"name"`
+	Kind            string   `json:"kind"`
+	Revision        int64    `json:"revision,omitempty"`
+	ExpiresAt       int64    `json:"expiresAt,omitempty"`
+	UpdatedAt       int64    `json:"updatedAt,omitempty"`
 }
 
 func ProfileMode(p Profile) string {
@@ -108,10 +109,13 @@ func (s State) Clone() State {
 func (s State) MergeImport(result ImportResult, link string, now time.Time) (State, error) {
 	next := s.Clone()
 	next.Normalize()
-	if len(result.Profiles) == 0 {
+	if len(result.Profiles) == 0 && len(result.TelegramProxies) == 0 {
 		return s, errors.New("В источнике нет поддерживаемых профилей")
 	}
 	kind := "vpn"
+	if len(result.Profiles) == 0 {
+		kind = "telegram"
+	}
 	for _, p := range result.Profiles {
 		if ProfileMode(p) == "turn" {
 			kind = "turn"
@@ -122,6 +126,10 @@ func (s State) MergeImport(result ImportResult, link string, now time.Time) (Sta
 	name := "Профили из файла или текста"
 	if link == "" {
 		raw, _ := json.Marshal(result.Profiles)
+		if len(result.TelegramProxies) > 0 {
+			proxies, _ := json.Marshal(result.TelegramProxies)
+			raw = append(raw, proxies...)
+		}
 		id = sourceID("manual:" + string(raw))
 	} else if u, e := url.Parse(link); e == nil {
 		name = u.Hostname()
@@ -130,7 +138,7 @@ func (s State) MergeImport(result ImportResult, link string, now time.Time) (Sta
 	if len(next.Profiles) > 0 {
 		selectedID = next.Profiles[next.Selected].ID
 	}
-	source := Source{ID: id, URL: link, Name: name, Kind: kind, Revision: result.Revision, ExpiresAt: result.ExpiresAt, UpdatedAt: now.Unix()}
+	source := Source{ID: id, URL: link, Name: name, Kind: kind, Revision: result.Revision, ExpiresAt: result.ExpiresAt, UpdatedAt: now.Unix(), TelegramProxies: append([]string(nil), result.TelegramProxies...)}
 	found := false
 	for i, old := range next.Sources {
 		if old.ID == id {
@@ -164,13 +172,16 @@ func (s State) MergeImport(result ImportResult, link string, now time.Time) (Sta
 	next.Profiles = kept
 	next.Selected = first
 	// Keep a selected server on refresh. Adding a different source selects its first server.
-	if found {
+	if found || len(result.Profiles) == 0 {
 		for i, p := range kept {
 			if p.ID == selectedID {
 				next.Selected = i
 				break
 			}
 		}
+	}
+	if next.Selected >= len(next.Profiles) {
+		next.Selected = 0
 	}
 	next.SelectProfile(next.Selected)
 	return next, nil

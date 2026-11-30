@@ -44,11 +44,12 @@ type State struct {
 	Revision        int64             `json:"revision"`
 }
 type ImportResult struct {
-	ExpiresAt int64
-	Profiles  []Profile
-	Rejected  int
-	Notice    string
-	Revision  int64
+	TelegramProxies []string
+	ExpiresAt       int64
+	Profiles        []Profile
+	Rejected        int
+	Notice          string
+	Revision        int64
 }
 
 func Parse(raw string, now time.Time, minimum int64) (ImportResult, error) {
@@ -76,6 +77,10 @@ func Parse(raw string, now time.Time, minimum int64) (ImportResult, error) {
 		var p mobile.ImportedProfile
 		if err = json.Unmarshal(r, &p); err != nil {
 			return ImportResult{}, err
+		}
+		if p.Kind == "telegram" {
+			result.TelegramProxies = append(result.TelegramProxies, p.Source)
+			continue
 		}
 		result.Profiles = append(result.Profiles, Profile{Name: p.Name, Kind: p.Kind, Raw: r, Addresses: p.Addresses, DNS: p.DNS, Routes: p.Routes, MTU: p.MTU})
 	}
@@ -112,7 +117,8 @@ func parseVokop(raw string, now time.Time, minimum int64) (ImportResult, error) 
 				Options  json.RawMessage `json:"options"`
 			} `json:"turn"`
 		} `json:"profiles"`
-		VPNProfiles []string `json:"vpn_profiles"`
+		VPNProfiles     []string `json:"vpn_profiles"`
+		TelegramProxies []string `json:"telegram_proxies"`
 	}
 	if len(raw) > MaxDocument || !uniqueJSON(raw) || json.Unmarshal([]byte(raw), &d) != nil {
 		return ImportResult{}, errors.New("Некорректный документ Vokop")
@@ -123,7 +129,7 @@ func parseVokop(raw string, now time.Time, minimum int64) (ImportResult, error) 
 	if d.Revision < 1 || d.Revision > 9007199254740991 || d.Revision < minimum || d.Issued < 0 || d.Issued > now.Unix()+300 || d.Expires <= now.Unix() || d.Expires <= d.Issued || d.Expires > 253402300799 {
 		return ImportResult{}, errors.New("Подписка истекла, датирована будущим или имеет устаревшую версию")
 	}
-	if len(d.Profiles) < 1 || len(d.Profiles) > 16 || len(d.VPNProfiles) > 128 {
+	if len(d.Profiles) < 1 || len(d.Profiles) > 16 || len(d.VPNProfiles)+len(d.TelegramProxies) > 128 {
 		return ImportResult{}, errors.New("Превышен лимит профилей")
 	}
 	var routing *mobile.RoutingPolicy
@@ -139,6 +145,11 @@ func parseVokop(raw string, now time.Time, minimum int64) (ImportResult, error) 
 		return ImportResult{}, errors.New("Vokop v3 требует выборочных правил маршрутизации")
 	}
 	result := ImportResult{Revision: d.Revision, ExpiresAt: d.Expires}
+	for _, raw := range d.TelegramProxies {
+		if link, err := mobile.NormalizeTelegramProxy(raw); err == nil {
+			result.TelegramProxies = append(result.TelegramProxies, link)
+		}
+	}
 	ids := map[string]bool{}
 	for _, v := range d.Profiles {
 		if !idPattern.MatchString(v.ID) || ids[v.ID] || !uuidPattern.MatchString(v.Vless.UUID) || !hostPattern.MatchString(v.Turn.Host) || !strings.Contains(v.Turn.Host, ".") || !callPattern.MatchString(v.Turn.Call) || v.Turn.Port < 1 || v.Turn.Port > 65535 || v.Turn.Streams < 1 || v.Turn.Streams > 16 || len([]rune(v.Name)) < 1 || len([]rune(v.Name)) > 100 || strings.ContainsAny(v.Name, "\r\n\x00") {
@@ -183,16 +194,24 @@ func parseVokop(raw string, now time.Time, minimum int64) (ImportResult, error) 
 		result.Profiles = append(result.Profiles, p)
 	}
 	for _, source := range d.VPNProfiles {
+		if strings.HasPrefix(source, "tg://proxy?") {
+			if link, err := mobile.NormalizeTelegramProxy(source); err == nil {
+				result.TelegramProxies = append(result.TelegramProxies, link)
+			}
+			continue
+		}
 		if strings.Contains(source, "vokop.subscription.") {
 			return ImportResult{}, errors.New("Вложенные подписки не поддерживаются")
 		}
 		extra, err := Parse(source, now, 0)
 		if err != nil {
-			return ImportResult{}, err
+			result.Rejected++
+			continue
 		}
 		for i := range extra.Profiles {
 			extra.Profiles[i].Routing = d.Routing
 		}
+		result.TelegramProxies = append(result.TelegramProxies, extra.TelegramProxies...)
 		if len(result.Profiles)+len(extra.Profiles) > 1024 {
 			return ImportResult{}, errors.New("Слишком много профилей в подписке")
 		}
@@ -203,7 +222,7 @@ func parseVokop(raw string, now time.Time, minimum int64) (ImportResult, error) 
 }
 
 func Fetch(ctx context.Context, rawURL string) (string, error) {
-	u, err := url.Parse(strings.TrimSpace(rawURL))
+	u, err := url.Parse(mobile.SubscriptionPaste(rawURL))
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Fragment != "" {
 		return "", errors.New("Нужна полная HTTPS-ссылка подписки")
 	}
