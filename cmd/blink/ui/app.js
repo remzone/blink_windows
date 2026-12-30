@@ -18,7 +18,7 @@ function openImport(source=''){if(typeof source!=='string')source='';if(state?.b
 ['#add-profile','#empty-add','#picker-add'].forEach(id=>$(id).addEventListener('click',openImport));$('#close-import').onclick=()=>$('#import-dialog').close();$('#import-dialog').addEventListener('close',()=>{$('#import-input').value=''})
 $('#import-form').addEventListener('submit',async e=>{e.preventDefault();const source=$('#import-input').value.trim();if(!source)return;$('#import-input').value='';$('#import-dialog').close();if(await call('Import',source))await showImportedProfiles()});$('#import-file').onclick=async()=>{$('#import-dialog').close();if(await call('ImportFile'))await showImportedProfiles()};$('#refresh-button').onclick=()=>call('Refresh');$('#profile-search').addEventListener('input',renderProfiles);
 async function toggle(){if(!state)return;$('#connection-error').hidden=true;const active=['connected','connecting','captcha'].includes(state.phase);if(active){await call('Disconnect')}else if(!modeProfiles().length){page('profiles');openImport()}else{await call('Connect')}}$('#power-button').onclick=toggle;$('#connect-button').onclick=toggle;
-const kinds={turn:'TURN',xray:'Xray','xray-json':'Xray JSON',wireguard:'WireGuard',amneziawg:'AmneziaWG',tuic:'TUIC v5',hysteria1:'Hysteria v1'};
+const kinds={cascade:'Транспорт Blink',turn:'TURN',xray:'Xray','xray-json':'Xray JSON',wireguard:'WireGuard',amneziawg:'AmneziaWG',tuic:'TUIC v5',hysteria1:'Hysteria v1'};
 const countryNames=[];
 for(const locale of ['ru','en']){
  const names=new Intl.DisplayNames([locale],{type:'region'});
@@ -61,7 +61,7 @@ function profileChoice(p){
 function renderPicker(){
  const locked=state.busy||state.phase!=='disconnected';
  document.querySelectorAll('[data-mode]').forEach(button=>{button.setAttribute('aria-pressed',String(button.dataset.mode===activeMode));button.disabled=locked});
- document.querySelectorAll('[data-count]').forEach(count=>count.textContent=count.dataset.count==='all'?state.profiles.length:state.profiles.filter(p=>profileMode(p)===count.dataset.count).length);
+ document.querySelectorAll('[data-count]').forEach(count=>count.textContent=filteredProfiles(count.dataset.count).length);
  const list=$('#home-profile-list');list.replaceChildren();
  for(const p of searchProfiles(modeProfiles(),$('#home-search').value)){const row=document.createElement('div');row.className=`home-profile-row${p.selected?' selected':''}`;row.append(profileChoice(p));list.append(row)}
  if(!modeProfiles().length){const empty=document.createElement('p');empty.className='picker-empty';empty.textContent=activeMode==='turn'?'Нет TURN-профилей. Добавьте подписку с поддержкой TURN.':'Нет обычных VPN-профилей. Добавьте конфигурацию или подписку с VPN-профилями.';list.append(empty)}
@@ -80,7 +80,7 @@ function renderProfiles(){
  if(state.profiles.length&&!matches.length){const empty=document.createElement('p');empty.className='field-help';empty.textContent=profiles.length?'Ничего не найдено. Очистите поиск или выберите вкладку «Все».':libraryFilter==='turn'?'В этой подписке нет TURN-профилей.':'В этой подписке нет обычных VPN-профилей. Добавьте конфигурацию или подписку с VPN-профилями.';list.append(empty);if(filter){const reset=document.createElement('button');reset.className='text-button';reset.textContent='Сбросить поиск';reset.onclick=()=>{$('#profile-search').value='';renderProfiles();$('#profile-search').focus()};list.append(reset)}}
 }
 function normalizedSearch(value){return productText(value).toLocaleLowerCase('ru').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ё/g,'е')}
-function filteredProfiles(filter){return state.profiles.filter(p=>filter==='all'||profileMode(p)===filter)}
+function filteredProfiles(filter){return state.profiles.filter(p=>filter==='all'||(filter==='cascade'?p.kind==='cascade':profileMode(p)===filter))}
 function searchProfiles(profiles,query){
  const words=normalizedSearch(query).trim().split(/\s+/).filter(Boolean);
  return profiles.filter(p=>{const code=flagCode(p.name),countries=countryNames.filter(item=>item[1]===code).map(item=>item[0]).join(' ');const haystack=normalizedSearch(`${displayName(p.name)} ${kinds[p.kind]||''} ${profileMode(p)==='turn'?'TURN':'VPN'} ${code} ${countries}`);return words.every(word=>haystack.includes(word))});

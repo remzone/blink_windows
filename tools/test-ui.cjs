@@ -82,6 +82,13 @@ const server=http.createServer((req,res)=>{const p=path.resolve(root,'.'+new URL
  await page.locator('#close-picker').click();await page.locator('[data-page=profiles]').click();await page.locator('#profile-search').fill('казахстан');assert.equal(await page.locator('#profile-list .profile-row').count(),40);await page.locator('#clear-profile-search').click();assert.equal(await page.locator('#profile-list .profile-row').count(),120);
  await page.locator('[data-library-filter=turn]').click();assert.equal(await page.locator('#profile-list .profile-row').count(),60);await page.locator('[data-library-filter=all]').click();
  await page.locator('#toast').evaluate(e=>e.classList.remove('visible'));await page.screenshot({path:path.join(out,'profiles-many.png'),fullPage:false});
+ await page.evaluate(()=>{window.stateFixture.profiles.push({index:120,kind:'cascade',name:'Авто · Test',selected:false},{index:121,kind:'cascade',name:'turn · vk_turn · local · Test',selected:false});window.updateFixture({})});
+ await page.locator('[data-library-filter=cascade]').click();
+ assert.equal(await page.locator('#profile-list .profile-row').count(),2);
+ await page.locator('#profile-list .profile-choice').filter({hasText:'turn · TURN · local · Test'}).click();
+ await page.waitForFunction(()=>window.stateFixture.profiles.some(p=>p.index===121&&p.selected));
+ await page.locator('[data-page=profiles]').click();
+ await page.locator('[data-library-filter=all]').click();
  // A subscription pasted in Search is moved to Import without any network request.
  const importsBefore=await page.evaluate(()=>window.calls.filter(c=>Array.isArray(c)&&c[0]==='Import').length);
  await page.locator('#profile-search').evaluate(e=>{const data=new DataTransfer();data.setData('text/plain','https://example.invalid/subscriptions/demo');e.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:data}))});
