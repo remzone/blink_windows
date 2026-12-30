@@ -242,7 +242,7 @@ func Fetch(ctx context.Context, rawURL string) (string, error) {
 		return "", errors.New("Некорректная ссылка")
 	}
 	req.Header.Set("Accept", "*/*")
-	req.Header.Set("X-Blink-Cascade", "v1,v2,direct,vk_turn,vk_video,rtc,yandex_disk,wbstream,telemost")
+	req.Header.Set("X-Blink-Cascade", "v1,v2,direct,vk_turn,vk_turn_wg,vk_video,rtc,yandex_disk,wbstream,telemost")
 	req.Header.Set("User-Agent", "Blink-Windows/0.3.0-preview.4")
 	res, err := c.Do(req)
 	if err != nil {

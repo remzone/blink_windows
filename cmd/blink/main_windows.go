@@ -691,7 +691,16 @@ func (a *Application) Probe(kind string) error {
 		return err
 	}
 	a.emit()
-	result, err := mobile.ProbeInternet(kind, false, nil)
+	var result string
+	var err error
+	if kind == "speed" {
+		result, err = t.Engine.MeasureSpeed()
+		if err != nil {
+			err = errors.New("Замер недоступен. Проверьте активный канал VPN и повторите")
+		}
+	} else {
+		result, err = mobile.ProbeInternet(kind, false, nil)
+	}
 	a.mu.Lock()
 	same := a.tunnel == t && !a.disconnecting
 	if same && err == nil {
