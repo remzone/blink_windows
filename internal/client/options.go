@@ -125,7 +125,7 @@ func ConnectionProfile(p Profile, vk VKOptions, routing RoutingOptions) (Profile
 			}
 		}
 		p.Raw, _ = json.Marshal(v)
-	} else if decoded.Mode != "all" && p.Kind != "xray" && p.Kind != "xray-json" && p.Kind != "wireguard" && p.Kind != "amneziawg" {
+	} else if decoded.Mode != "all" && p.Kind != "xray" && p.Kind != "xray-json" && p.Kind != "wireguard" && p.Kind != "amneziawg" && p.Kind != "cascade" {
 		return p, errors.New("Выборочная маршрутизация требует Xray или WireGuard")
 	}
 	return p, nil

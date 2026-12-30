@@ -129,7 +129,11 @@ func parseVokop(raw string, now time.Time, minimum int64) (ImportResult, error) 
 	if d.Revision < 1 || d.Revision > 9007199254740991 || d.Revision < minimum || d.Issued < 0 || d.Issued > now.Unix()+300 || d.Expires <= now.Unix() || d.Expires <= d.Issued || d.Expires > 253402300799 {
 		return ImportResult{}, errors.New("Подписка истекла, датирована будущим или имеет устаревшую версию")
 	}
-	if len(d.Profiles) < 1 || len(d.Profiles) > 16 || len(d.VPNProfiles)+len(d.TelegramProxies) > 128 {
+	extraBytes := 0
+	for _, item := range append(d.VPNProfiles[:len(d.VPNProfiles):len(d.VPNProfiles)], d.TelegramProxies...) {
+		extraBytes += len(item)
+	}
+	if len(d.Profiles) < 1 || len(d.Profiles) > 16 || len(d.VPNProfiles)+len(d.TelegramProxies) > 128 || extraBytes > 524288 {
 		return ImportResult{}, errors.New("Превышен лимит профилей")
 	}
 	var routing *mobile.RoutingPolicy
@@ -204,9 +208,8 @@ func parseVokop(raw string, now time.Time, minimum int64) (ImportResult, error) 
 			return ImportResult{}, errors.New("Вложенные подписки не поддерживаются")
 		}
 		extra, err := Parse(source, now, 0)
-		if err != nil {
-			result.Rejected++
-			continue
+		if err != nil || extra.Rejected != 0 {
+			return ImportResult{}, errors.New("Не удалось обновить все VPN-профили")
 		}
 		for i := range extra.Profiles {
 			extra.Profiles[i].Routing = d.Routing
@@ -239,6 +242,7 @@ func Fetch(ctx context.Context, rawURL string) (string, error) {
 		return "", errors.New("Некорректная ссылка")
 	}
 	req.Header.Set("Accept", "*/*")
+	req.Header.Set("X-Blink-Cascade", "v1,v2,direct,vk_turn,vk_video,rtc,yandex_disk,wbstream,telemost")
 	req.Header.Set("User-Agent", "Blink-Windows/0.3.0-preview.4")
 	res, err := c.Do(req)
 	if err != nil {

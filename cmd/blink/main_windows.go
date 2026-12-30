@@ -572,6 +572,9 @@ func (a *Application) monitor(ctx context.Context, t *platform.Tunnel, p client.
 			}
 		}
 		a.message = a.connection.Detail
+		if channel := t.Engine.ChannelStatus(); channel != "" {
+			a.message += " · " + channel
+		}
 		a.mu.Unlock()
 		a.emit()
 	}

@@ -29,3 +29,7 @@
 ## Флаги 0.2.1
 
 `flag-icons` 7.5.0: неизменённые `flags/4x3/[a-z][a-z].svg` из npm-архива. MIT-лицензия и SHA-256 архива находятся в `cmd/blink/ui/vendor/FLAG-ICONS-{LICENSE.txt,UPSTREAM.json}`. Источник: https://github.com/lipis/flag-icons. PNG, внешние CDN и генерация изображения не используются.
+
+## Управляемые каскады
+
+База Android `becd7bd1164870c7053bc60c4e8e91af2038adc2`. Перенесены изменения cascade, cascade_rtc, control_http, profiles, общие фикстуры Vokop, тесты каскадов и ранее отсутствовавший WebSocket TLS тест. Два файла импорта буфера обмена Windows остаются собственными. Их точные хеши зафиксированы в `native-overrides.json`. Появление одноимённого файла в Android, любое изменение хеша или другое расхождение блокирует проверку.
